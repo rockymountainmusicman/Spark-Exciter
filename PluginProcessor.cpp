@@ -43,7 +43,8 @@ SparkProcessor::SparkProcessor()
 bool SparkProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
     const auto in = l.getMainInputChannelSet(), out = l.getMainOutputChannelSet();
-    return in == out && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+    return (in == out && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo()))
+        || (in == juce::AudioChannelSet::mono() && out == juce::AudioChannelSet::stereo());   // mono in, stereo out
 }
 
 void SparkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -85,8 +86,11 @@ void SparkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const int total = buffer.getNumSamples();
     const int nch = juce::jmin (buffer.getNumChannels(), kMaxChannels);
 
-    for (int i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
-        buffer.clear (i, 0, total);
+    if (getTotalNumInputChannels() == 1 && nch == 2)
+        buffer.copyFrom (1, 0, buffer, 0, 0, total);   // mono in, stereo out: same signal on both sides
+    else
+        for (int i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
+            buffer.clear (i, 0, total);
     if (nch == 0) return;
 
     // Targets for this block
@@ -166,6 +170,50 @@ void SparkProcessor::processChunk (juce::dsp::AudioBlock<float> block)
         }
     }
     wetPeak.store (juce::jmax (peak, wetPeak.load() * 0.9f));
+}
+
+namespace
+{
+    struct Preset { juce::String name; std::vector<std::pair<juce::String, float>> values; };
+
+    const std::vector<Preset>& presetTable()
+    {
+        static const std::vector<Preset> t {
+        { "Default", {  } },
+        { "Air", { { "freq", 8000.0f }, { "drive", 12.0f }, { "character", 20.0f }, { "amount", 25.0f } } },
+        { "Presence", { { "freq", 4000.0f }, { "drive", 10.0f }, { "character", 30.0f }, { "amount", 25.0f } } },
+        { "Warm Sparkle", { { "freq", 3000.0f }, { "drive", 14.0f }, { "character", 80.0f }, { "amount", 30.0f } } },
+        { "Vocal Bite", { { "freq", 3500.0f }, { "drive", 16.0f }, { "character", 25.0f }, { "amount", 35.0f } } },
+        { "Subtle Gloss", { { "freq", 6000.0f }, { "drive", 8.0f }, { "character", 40.0f }, { "amount", 15.0f } } },
+        { "Aggressive Edge", { { "freq", 2000.0f }, { "drive", 24.0f }, { "character", 10.0f }, { "amount", 50.0f } } }
+        };
+        return t;
+    }
+}
+
+int SparkProcessor::getNumPresets() const { return (int) presetTable().size(); }
+
+juce::String SparkProcessor::getPresetName (int index) const
+{
+    const auto& t = presetTable();
+    return juce::isPositiveAndBelow (index, (int) t.size()) ? t[(size_t) index].name : juce::String();
+}
+
+void SparkProcessor::applyPreset (int index)
+{
+    const auto& t = presetTable();
+    if (! juce::isPositiveAndBelow (index, (int) t.size())) return;
+
+    // every parameter goes back to its default first, except the ones a preset should not change
+    const juce::StringArray keep { "output" };
+    for (auto* prm : getParameters())
+        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (prm))
+            if (! keep.contains (p->paramID))
+                p->setValueNotifyingHost (p->getDefaultValue());
+
+    for (const auto& kv : t[(size_t) index].values)
+        if (auto* p = apvts.getParameter (kv.first))
+            p->setValueNotifyingHost (p->convertTo0to1 (kv.second));
 }
 
 juce::AudioProcessorEditor* SparkProcessor::createEditor() { return new SparkEditor (*this); }

@@ -13,8 +13,18 @@ SparkEditor::SparkEditor (SparkProcessor& p) : AudioProcessorEditor (&p), proc (
     addAndMakeVisible (listen);
     listenAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "listen", listen);
 
+    for (int i = 0; i < proc.getNumPresets(); ++i)
+        presetBox.addItem (proc.getPresetName (i), i + 1);
+    presetBox.setTextWhenNothingSelected ("Presets");
+    presetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff22232a));
+    presetBox.setColour (juce::ComboBox::textColourId, juce::Colours::white);
+    presetBox.setColour (juce::ComboBox::outlineColourId, juce::Colour (0x55ffffff));
+    presetBox.setColour (juce::ComboBox::arrowColourId, juce::Colours::lightgrey);
+    presetBox.onChange = [this] { proc.applyPreset (presetBox.getSelectedId() - 1); };
+    addAndMakeVisible (presetBox);
+
     setResizable (true, true);
-    setResizeLimits (520, 280, 1400, 700);
+    setResizeLimits (640, 280, 1400, 700);
     setSize (640, 330);
     startTimerHz (30);
 }
@@ -68,6 +78,7 @@ void SparkEditor::paint (juce::Graphics& g)
 
 void SparkEditor::resized()
 {
+    presetBox.setBounds (getWidth() - 400, 14, 180, 28);
     auto r = getLocalBounds().reduced (14);
     r.removeFromTop (54);
     auto bottom = r.removeFromBottom (30);
