@@ -16,10 +16,13 @@ endif()
 
 juce_add_plugin(SparkExciter
     PRODUCT_NAME "SparkExciter"
+    BUNDLE_ID com.ufxaudio.sparkexciter
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "SparkExciter needs your audio input to process it."
     COMPANY_NAME "SparkAudio"
     PLUGIN_MANUFACTURER_CODE Spka
     PLUGIN_CODE Spk1
-    FORMATS Standalone VST3
+    FORMATS Standalone VST3 AU
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
