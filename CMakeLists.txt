@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SparkExciter VERSION 1.0.0 LANGUAGES C CXX)
+project(SparkExciter VERSION 1.0.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -51,6 +51,10 @@ target_compile_definitions(SparkExciter PUBLIC
 if(WIN32)
     target_compile_definitions(SparkExciter PUBLIC JUCE_ASIO=1)
 endif()
+
+# the standalone program's own window: maximize button, and a corner grip that stops at the edges of the screen
+target_sources(SparkExciter_Standalone PRIVATE StandaloneApp.cpp)
+target_compile_definitions(SparkExciter_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
 
 target_link_libraries(SparkExciter PRIVATE
     juce::juce_audio_utils
