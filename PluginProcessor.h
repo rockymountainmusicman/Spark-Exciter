@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "Adaa.h"
+#include "bookends/Bookends.h"
 
 // Spark Exciter - harmonic exciter.
 // Signal flow:  input -> high-pass (Frequency) -> Drive -> saturator (Character: odd <-> even harmonics; alias-suppressed with ADAA, no oversampling)
@@ -43,6 +44,7 @@ public:
     juce::String getPresetName (int index) const;
     void applyPreset (int index);
     juce::AudioProcessorValueTreeState apvts;
+    umberfield::Bookends bookends { *this, apvts };   // the pedal's booster and Fetzer Valve, around the whole plugin
 
     std::atomic<float> wetPeak { 0.0f };   // for the editor's activity meter
 

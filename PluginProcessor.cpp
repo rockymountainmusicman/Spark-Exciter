@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "bookends/BookendsStrip.h"
 
 juce::AudioProcessorValueTreeState::ParameterLayout SparkProcessor::createLayout()
 {
@@ -30,7 +31,7 @@ SparkProcessor::SparkProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "STATE", createLayout())
+      apvts (*this, nullptr, "STATE", umberfield::Bookends::with (createLayout()))
 {
     pFreq   = apvts.getRawParameterValue ("freq");
     pDrive  = apvts.getRawParameterValue ("drive");
@@ -49,6 +50,7 @@ bool SparkProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 
 void SparkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    bookends.prepare (sampleRate);
     sr = sampleRate;
     maxBlock = juce::jmax (1, samplesPerBlock);
 
@@ -82,6 +84,7 @@ void SparkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void SparkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    const auto bookended = bookends.around (buffer);
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples();
     const int nch = juce::jmin (buffer.getNumChannels(), kMaxChannels);
@@ -212,7 +215,7 @@ void SparkProcessor::applyPreset (int index)
 
     // every parameter goes back to its default first, except the ones a preset should not change
     const juce::StringArray keep { "output" };
-    for (auto* prm : getParameters())
+    for (auto* prm : umberfield::Bookends::others (getParameters()))
         if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (prm))
             if (! keep.contains (p->paramID))
                 p->setValueNotifyingHost (p->getDefaultValue());
@@ -222,7 +225,7 @@ void SparkProcessor::applyPreset (int index)
             p->setValueNotifyingHost (p->convertTo0to1 (kv.second));
 }
 
-juce::AudioProcessorEditor* SparkProcessor::createEditor() { return new SparkEditor (*this); }
+juce::AudioProcessorEditor* SparkProcessor::createEditor() { return umberfield::withBookends (new SparkEditor (*this), apvts); }
 
 void SparkProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
@@ -231,6 +234,7 @@ void SparkProcessor::getStateInformation (juce::MemoryBlock& dest)
 
 void SparkProcessor::setStateInformation (const void* data, int size)
 {
+    bookends.off();   // songs from before Bookends open without it
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
