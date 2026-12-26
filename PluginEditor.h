@@ -27,5 +27,8 @@ private:
     Knob freq, drive, character, amount, output;
     juce::ToggleButton listen { "Listen (exciter only)" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> listenAtt;
+    juce::ToggleButton steep { "Original steep filter" };
+    juce::TooltipWindow tooltips { this };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> steepAtt;
     float meter = 0.0f;
 };

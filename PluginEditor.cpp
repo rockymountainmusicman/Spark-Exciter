@@ -13,6 +13,12 @@ SparkEditor::SparkEditor (SparkProcessor& p) : AudioProcessorEditor (&p), proc (
     addAndMakeVisible (listen);
     listenAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "listen", listen);
 
+    steep.setColour (juce::ToggleButton::textColourId, juce::Colours::lightgrey);
+    steep.setColour (juce::ToggleButton::tickColourId, juce::Colour (0xffff9d2e));
+    steep.setTooltip ("On in songs saved before the gentle filter, so they sound the same. Off is the smoother sound.");
+    addAndMakeVisible (steep);
+    steepAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "steep", steep);
+
     for (int i = 0; i < proc.getNumPresets(); ++i)
         presetBox.addItem (proc.getPresetName (i), i + 1);
     presetBox.setTextWhenNothingSelected ("Presets");
@@ -83,6 +89,7 @@ void SparkEditor::resized()
     r.removeFromTop (54);
     auto bottom = r.removeFromBottom (30);
     listen.setBounds (bottom.removeFromLeft (220));
+    steep.setBounds (bottom.removeFromLeft (220));
 
     const int w = r.getWidth() / 5;
     for (auto* k : { &freq, &drive, &character, &amount, &output })

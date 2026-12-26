@@ -1,8 +1,9 @@
 # Spark Exciter
 Harmonic exciter, VST3 + Standalone (Windows). Built by GitHub Actions - see the Actions tab.
 Controls: Frequency (where the exciting starts), Drive, Character (0% = odd/tube-like-edge, 100% = even/warm),
-Amount (how much is added), Output, Listen (hear only the added harmonics).
-4x oversampled saturation; reports its latency to the host. Stereo or mono.
+Amount (how much is added), Output, Listen (hear only the added harmonics),
+Original steep filter (the first version's filter, which cuts a hole above Frequency; on by itself in songs saved with that version, so they sound the same).
+Alias-suppressed saturation without oversampling, so no latency. Stereo or mono.
 Licence note: JUCE is AGPLv3/commercial - see juce.com/juce-8-licence.
 
 ## Presets and window

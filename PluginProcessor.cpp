@@ -22,6 +22,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SparkProcessor::createLayout
         NormalisableRange<float> (-18.0f, 12.0f, 0.1f), 0.0f,
         AudioParameterFloatAttributes().withLabel ("dB")));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "listen", 1 }, "Listen (exciter only)", false));
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "steep", 1 }, "Original steep filter", false));
 
     return { p.begin(), p.end() };
 }
@@ -38,6 +39,7 @@ SparkProcessor::SparkProcessor()
     pAmount = apvts.getRawParameterValue ("amount");
     pOut    = apvts.getRawParameterValue ("output");
     pListen = apvts.getRawParameterValue ("listen");
+    pSteep  = apvts.getRawParameterValue ("steep");
 }
 
 bool SparkProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -59,6 +61,13 @@ void SparkProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         f->setType (juce::dsp::LinkwitzRileyFilterType::highpass);
         f->reset();
     }
+    for (int ch = 0; ch < kMaxChannels; ++ch)
+    {
+        gentle[ch].reset();
+        dcBlock[ch].set (sr);
+        dcBlock[ch].reset();
+    }
+    steepNow = *pSteep > 0.5f;
     lastFreq = -1.0f;
 
     // No oversampling: the saturator is alias-suppressed with ADAA (Adaa.h), so there is no latency either.
@@ -99,7 +108,15 @@ void SparkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     {
         hpIn.setCutoffFrequency (freq);
         hpOut.setCutoffFrequency (freq);
+        for (auto& f : gentle) f.set (freq, sr);
         lastFreq = freq;
+    }
+    if (const bool steep = pSteep->load() > 0.5f; steep != steepNow)
+    {
+        hpIn.reset(); hpOut.reset();
+        for (auto& f : gentle)  f.reset();
+        for (auto& f : dcBlock) f.reset();
+        steepNow = steep;
     }
     driveSm.setTargetValue (juce::Decibels::decibelsToGain (pDrive->load()));
     amountSm.setTargetValue (pAmount->load() * 0.01f);
@@ -126,7 +143,14 @@ void SparkProcessor::processChunk (juce::dsp::AudioBlock<float> block)
     auto wet = juce::dsp::AudioBlock<float> (wetBuf).getSubsetChannelBlock (0, (size_t) nch).getSubBlock (0, (size_t) n);
 
     // 1) isolate the high band
-    hpIn.process (juce::dsp::ProcessContextReplacing<float> (wet));
+    if (steepNow)
+        hpIn.process (juce::dsp::ProcessContextReplacing<float> (wet));
+    else
+        for (int ch = 0; ch < nch; ++ch)
+        {
+            auto* d = wet.getChannelPointer ((size_t) ch);
+            for (int i = 0; i < n; ++i) d[i] = (float) gentle[ch].process (d[i]);
+        }
 
     // 2) drive
     for (int i = 0; i < n; ++i)
@@ -158,8 +182,15 @@ void SparkProcessor::processChunk (juce::dsp::AudioBlock<float> block)
         }
     }
 
-    // 4) remove DC and anything below the chosen frequency that the saturator created
-    hpOut.process (juce::dsp::ProcessContextReplacing<float> (wet));
+    // 4) remove DC; the steep filter also removes anything below the chosen frequency that the saturator created
+    if (steepNow)
+        hpOut.process (juce::dsp::ProcessContextReplacing<float> (wet));
+    else
+        for (int ch = 0; ch < nch; ++ch)
+        {
+            auto* d = wet.getChannelPointer ((size_t) ch);
+            for (int i = 0; i < n; ++i) d[i] = (float) dcBlock[ch].process (d[i]);
+        }
 
     // 5) mix: dry (phase-matched) + amount * exciter, then output gain
     float peak = 0.0f;
@@ -191,7 +222,13 @@ namespace
         { "Warm Sparkle", { { "freq", 3000.0f }, { "drive", 14.0f }, { "character", 80.0f }, { "amount", 30.0f } } },
         { "Vocal Bite", { { "freq", 3500.0f }, { "drive", 16.0f }, { "character", 25.0f }, { "amount", 35.0f } } },
         { "Subtle Gloss", { { "freq", 6000.0f }, { "drive", 8.0f }, { "character", 40.0f }, { "amount", 15.0f } } },
-        { "Aggressive Edge", { { "freq", 2000.0f }, { "drive", 24.0f }, { "character", 10.0f }, { "amount", 50.0f } } }
+        { "Aggressive Edge", { { "freq", 2000.0f }, { "drive", 24.0f }, { "character", 10.0f }, { "amount", 50.0f } } },
+        // fitted to captures of a hardware exciter at five of its settings
+        { "American", { { "freq", 2060.0f }, { "drive", 0.0f }, { "character", 7.0f }, { "amount", 42.0f } } },
+        { "Crisp Mix", { { "freq", 2630.0f }, { "drive", 0.0f }, { "character", 7.0f }, { "amount", 45.0f } } },
+        { "Dark Mix", { { "freq", 2900.0f }, { "drive", 0.0f }, { "character", 10.0f }, { "amount", 40.0f } } },
+        { "Guitars", { { "freq", 2500.0f }, { "drive", 9.0f }, { "character", 15.0f }, { "amount", 53.0f } } },
+        { "Mastering", { { "freq", 780.0f }, { "drive", 0.0f }, { "character", 7.0f }, { "amount", 46.0f } } }
         };
         return t;
     }
@@ -233,7 +270,12 @@ void SparkProcessor::setStateInformation (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto state = juce::ValueTree::fromXml (*xml);
+            if (! state.getChildWithProperty ("id", "steep").isValid())   // saved before the gentle filter: keep its sound
+                state.appendChild (juce::ValueTree ("PARAM", { { "id", "steep" }, { "value", 1.0f } }), nullptr);
+            apvts.replaceState (state);
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SparkProcessor(); }
